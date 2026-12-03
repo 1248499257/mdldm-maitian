@@ -7,6 +7,8 @@
 //   ## 四、小红书     **标题：** / **正文：**（正文最后一行是 #话题）
 //   ## 五、抖音       **标题：** / **正文：**
 //   ## 六、视频号     **短标题：** / **描述：**
+//   ## 快手          **标题：** / **正文：**（可选）
+//   ## 知乎          **标题：** / **正文：**（可选；封面 16:9，其次 4:3、3:4）
 //   ## 七、YouTube   **标题：** / **简介：** / **标签：**（逗号分隔）
 //   ## 八、X         整节就是推文
 //   ## 九、Instagram 整节就是配文（链接点不了，话题标签写在末尾）
@@ -80,6 +82,7 @@ if ((s = sec('小红书'))) { const b = splitTopics(field(s, '正文') || ''); p
 if ((s = sec('抖音'))) { const b = splitTopics(field(s, '正文') || ''); platforms.douyin = { covers: pick('4x3', '3x4'), title: field(s, '标题'), body: b.body, topics: b.topics }; }
 if ((s = sec('视频号'))) { const b = splitTopics(field(s, '描述') || ''); platforms.channels = { covers: pick('4x3', '3x4'), shortTitle: field(s, '短标题'), body: b.body, topics: b.topics }; }
 if ((s = sec('快手'))) { const b = splitTopics(field(s, '正文') || ''); platforms.kuaishou = { covers: pick('4x3', '3x4'), title: field(s, '标题'), body: b.body, topics: b.topics }; }
+if ((s = sec('知乎'))) { const b = splitTopics(field(s, '正文') || ''); platforms.zhihu = { covers: pick('16x9', '4x3', '3x4'), title: field(s, '标题'), body: b.body, topics: b.topics }; }
 if ((s = sec('YouTube'))) platforms.youtube = { covers: pick('16x9'), title: field(s, '标题'), desc: field(s, '简介'), tags: (field(s, '标签') || '').split(/[,，]/).map(x => x.trim()).filter(Boolean) };
 if ((s = sec('X'))) {
   platforms.x = { covers: [], text: clean(s) };
