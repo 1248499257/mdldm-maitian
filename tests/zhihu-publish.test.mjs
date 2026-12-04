@@ -9,13 +9,46 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const real = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+// 干净克隆没有 config.json，也没装发布助手：测试自己造一份最小配置和插件目录，
+// 知乎/快手的校验规则与发布助手 lib/bundle.js 一致（标题 ≤50、正文 ≤2000、话题 ≤10）。
 const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maitian-zhihu-cfg-'));
+const pluginDir = path.join(cfgDir, 'plugin');
+fs.mkdirSync(path.join(pluginDir, 'lib'), { recursive: true });
+fs.writeFileSync(path.join(pluginDir, 'lib', 'publish.js'), '');
+fs.writeFileSync(path.join(pluginDir, 'lib', 'bundle.js'), `
+export const len = (s) => [...(s || '')].length;
+export const PLATFORMS = {
+  zhihu: { name: '知乎', fields: { title: [0, 50], body: [0, 2000] }, topics: true, maxTopics: 10, links: false },
+  kuaishou: { name: '快手', fields: { title: [0, 30], body: [1, 1000] }, topics: true, links: false },
+};
+export function validate(b, files = null) {
+  const errors = [], warnings = [];
+  const has = (p) => !files || files.has(p);
+  if (b.version !== 1) errors.push('不认识的 version：' + b.version);
+  if (!b.video) errors.push('缺少 video');
+  else if (!has(b.video)) errors.push('找不到视频：' + b.video);
+  for (const [k, p] of Object.entries(b.covers || {})) if (!has(p)) errors.push('找不到封面 ' + k + '：' + p);
+  for (const [id, p] of Object.entries(b.platforms || {})) {
+    const spec = PLATFORMS[id];
+    if (!spec) { warnings.push('未知平台 ' + id + '，会跳过'); continue; }
+    const tag = spec.name;
+    if (p.skip) { warnings.push(tag + '：跳过（' + p.skip + '）'); continue; }
+    for (const c of p.covers || []) if (!(b.covers || {})[c]) errors.push(tag + '：封面 ' + c + ' 没有在 covers 里定义');
+    for (const [f, [min, max]] of Object.entries(spec.fields)) {
+      const n = len(p[f]);
+      if (n < min) errors.push(tag + '：' + f + (n ? ' 只有 ' + n + ' 字，至少 ' + min + ' 字' : ' 为空'));
+      if (n > max) errors.push(tag + '：' + f + ' ' + n + ' 字，超过上限 ' + max);
+    }
+    if (spec.maxTopics && (p.topics || []).length > spec.maxTopics) errors.push(tag + '：话题 ' + (p.topics || []).length + ' 个，最多 ' + spec.maxTopics + ' 个（多出来的不会变成话题）');
+  }
+  return { errors, warnings };
+}
+`);
 const cfgPath = path.join(cfgDir, 'config.json');
 fs.writeFileSync(cfgPath, JSON.stringify({
   name: '知乎用例',
   plugin: 'local',
-  pluginDir: real.pluginDir,
+  pluginDir,
   batches: [['bilibili', 'douyin']],
   manual: ['bilibili', 'douyin', 'xhs', 'channels'],
   auto: [],
