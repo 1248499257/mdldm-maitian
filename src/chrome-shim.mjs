@@ -71,6 +71,10 @@ async function launchChrome({ foreground = false } = {}) {
     proc.unref();
     for (let i = 0; i < 30; i++) { await sleep(500); if (launchError) throw new Error('专用 Chrome 启动失败：' + launchError.message); try { await version(); break; } catch { if (i === 29) throw new Error('专用 Chrome 没启动起来'); } }
   }
+  if (config.accountId && process.platform === 'darwin') {
+    const command = execFileSync('ps', ['-p', await pid(), '-o', 'command='], {encoding:'utf8'});
+    if (!(command + ' ').includes('--user-data-dir=' + PROFILE + ' ')) throw Error('调试端口与实例的 Chrome 目录不匹配');
+  }
   if (foreground) { try { execFileSync('osascript', ['-e', `tell application "System Events" to set frontmost of (first process whose unix id is ${await pid()}) to true`]); } catch { /* 不影响 */ } }
 }
 async function pid() { return execFileSync('lsof', ['-ti', `tcp:${PORT}`, '-sTCP:LISTEN']).toString().trim().split('\n')[0]; }

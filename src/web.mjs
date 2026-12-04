@@ -22,7 +22,7 @@ const latest = db.prepare('SELECT * FROM metrics WHERE episode_id=? AND platform
 const actions = [];   // 最近的操作（内存里）
 // 平台管理：登录状态、按平台打开登录页、停用/启用（停用写 config.disabled）
 const PLATFORMS = ['bilibili', 'douyin', 'xhs', 'channels', 'youtube', 'x', 'instagram', 'threads', ...(config.batches?.flat().includes('kuaishou') ? ['kuaishou'] : []), ...(config.batches?.flat().includes('zhihu') ? ['zhihu'] : []), ...(config.batches?.flat().includes('wechat') ? ['wechat'] : [])];   // 知识站不是平台账号，不在这里；快手、知乎、公众号只有 batches 里写了才出现
-const CFG = process.env.MAITIAN_CONFIG || path.join(ROOT, 'config.json');
+const CFG = process.env.MAITIAN_CONFIG || path.join(process.env.MAITIAN_HOME || ROOT, 'config.json');
 const platformList = () => PLATFORMS.filter(id => id !== 'zsz' || !SITE?.salesOnly).map(id => ({ id, name: NAMES[id] || id, state: getMeta(`login:${id}`) || '', reason: getMeta(`loginReason:${id}`) || '', day: getMeta(`loginDay:${id}`) || '', disabled: (config.disabled || []).includes(id) }));
 
 function episodeView(ep, full = false) {
@@ -92,7 +92,7 @@ async function chromeUp() { try { const r = await fetch(`http://127.0.0.1:${conf
 
 function widgetScript(req, file) {
   let base = `${req.headers['x-forwarded-proto'] || (req.headers['cf-visitor'] ? 'https' : 'http')}://${req.headers.host}`;
-  try { base = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'tunnel.json'), 'utf8')).base || base; } catch {}
+  try { base = JSON.parse(fs.readFileSync(path.join(process.env.MAITIAN_HOME || ROOT, 'data', 'tunnel.json'), 'utf8')).base || base; } catch {}
   return fs.readFileSync(path.join(ROOT, 'scripts', 'widget', file), 'utf8').replace('__MAITIAN_URL__', base).replace('__WIDGET_TOKEN__', W.widgetToken);
 }
 const latestPublished = () => episodes().filter(e => e.schedule && Date.parse(e.schedule) <= Date.now()).sort((a, b) => Date.parse(b.schedule) - Date.parse(a.schedule))[0];
@@ -136,7 +136,7 @@ document.getElementById('b').onclick=async()=>{try{await navigator.clipboard.wri
 // 缩略图：macOS 自带 sips 缩放转 JPEG，按 原文件路径+修改时间+尺寸 缓存；失败返回 null（退回原图）
 function thumb(f, w) {
   try {
-    const st = fs.statSync(f), dir = path.join(ROOT, 'data', 'thumbs');
+    const st = fs.statSync(f), dir = path.join(process.env.MAITIAN_HOME || ROOT, 'data', 'thumbs');
     const out = path.join(dir, crypto.createHash('sha1').update(`${f}|${st.mtimeMs}|${w}`).digest('hex') + '.jpg');
     if (fs.existsSync(out)) return out;
     fs.mkdirSync(dir, { recursive: true });

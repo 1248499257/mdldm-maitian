@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { tunnelBoardUrl } from './tunnel-url.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const CFG = process.env.MAITIAN_CONFIG || path.join(ROOT, 'config.json');
+export const CFG = process.env.MAITIAN_CONFIG || path.join(process.env.MAITIAN_HOME || ROOT, 'config.json');
 if (!fs.existsSync(CFG)) { console.error('还没有 config.json：先运行 node src/init.mjs（安装向导），或者 node src/demo.mjs 用假数据看看效果'); process.exit(1); }
 export const config = JSON.parse(fs.readFileSync(CFG, 'utf8'));
 
@@ -14,7 +14,7 @@ const esc = (s) => String(s).replace(/[<>]/g, (c) => ({ '<': '&lt;', '>': '&gt;'
 const link = (s) => esc(s).replace(/https?:\/\/[^\s；;，,）)]+/g, (u) => `[${u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 42)}${u.length > 50 ? '…' : ''}](${u})`);
 
 function webUrl() {
-  try { return tunnelBoardUrl(fs.readFileSync(process.env.MAITIAN_TUNNEL || path.join(ROOT, 'data', 'tunnel.json'), 'utf8')); }
+  try { return tunnelBoardUrl(fs.readFileSync(process.env.MAITIAN_TUNNEL || path.join(process.env.MAITIAN_HOME || ROOT, 'data', 'tunnel.json'), 'utf8')); }
   catch { return ''; }
 }
 

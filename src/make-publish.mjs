@@ -102,6 +102,8 @@ if (video) {
 
 const out = {
   version: 1,
+  account: header('账号') || '',
+  aiDisclosure: (header('AI标识') ?? '是') === '是',
   id: basename(dir),
   ...(episode ? { episode } : {}),
   name: title,

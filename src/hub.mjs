@@ -217,6 +217,8 @@ async function run() {
   const v = await validateProject(dir);
   if (!v.ok) throw new Error(`校验没通过：\n${v.text.slice(-800)}`);
   const pj = loadProject(dir), ep = { id: pj.id, episode: pj.episode, name: pj.name, dir, schedule: pj.schedule || null };
+  if (config.accountId && pj.account !== config.accountId) throw Error('素材账号与实例不一致');
+  if (pj.aiDisclosure === false) throw Error('本实例要求 AI 标识');
   upsertEpisode(ep); saveSnapshot(ep.id, pj, true);
   const force = args.includes('--force');
   let todo = Object.keys(pj.platforms).filter(id => canPublish(id) && !pj.platforms[id].skip && (!only || only.includes(id)));
