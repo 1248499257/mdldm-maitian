@@ -5,6 +5,9 @@ import os from 'node:os'; import path from 'node:path'; import fs from 'node:fs'
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from './feishu.mjs';
 
+import { blockPublishEvents, hostFor } from './publish-safety.mjs';
+const workflow = new AsyncLocalStorage();
+export const withWorkflow = (options, fn) => workflow.run(options, fn);
 const profileOf = (settings) => path.resolve((settings.chromeProfile || '~/publish-hub/chrome-profile').replace(/^~(?=\/|$)/, os.homedir()));
 export const PROFILE = profileOf(config);
 const BIN = process.platform === 'win32'
@@ -148,7 +151,25 @@ const chrome = {
       await raw('Target.detachFromTarget', { sessionId: t.sessionId });
       delete t.sessionId; // 下次 sendCommand 仍走 session()，sessionId 空了会重新 attach
     },
-    async sendCommand({ tabId }, method, params = {}) { await connect(); return raw(method, params, await session(tabId)); },
+    async sendCommand({ tabId }, method, params = {}) {
+      await connect();
+      const sid = await session(tabId);
+      const job = workflow.getStore();
+      if (!job) return raw(method, params, sid);
+      const evaluate = async expression => {
+        const r = await raw('Runtime.evaluate', {expression, returnByValue:true}, sid);
+        if (r.exceptionDetails) throw Error('页面安全校验失败');
+        return r.result.value;
+      };
+      if (await evaluate('location.origin') !== 'https://' + hostFor[job.platform]) throw Error('页面已离开预期创作者后台');
+      if (method === 'DOM.setFileInputFiles') await job.beforeFile(params.files, evaluate);
+      await evaluate('(' + blockPublishEvents + ')()');
+      try {
+        const result = await raw(method, params, sid);
+        if (await evaluate('window.__maitianBlocked')) throw Error('已拦截自动发布操作');
+        return result;
+      } finally { await evaluate('window.__maitianRestore?.()'); }
+    },
   },
 };
 // 认领专用 Chrome 里已经开着的页面（别的进程填好的发帖页），返回本进程可用的 tabId
