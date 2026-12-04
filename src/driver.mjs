@@ -5,7 +5,7 @@ import { config } from './feishu.mjs';
 import * as bridge from './bridge.mjs';
 import { pluginDir, pluginInfo } from './plugin.mjs';
 
-export const mode = (process.env.HUB_DRIVER || config.driver || 'direct');
+export const mode = 'direct';
 export const sleep = bridge.sleep;
 let lib = null;   // 插件的 publish.js / cdp.js（direct 模式下在本进程里加载）
 async function load() {
