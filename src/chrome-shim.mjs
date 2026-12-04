@@ -167,6 +167,16 @@ const chrome = {
       };
       if (await evaluate('location.origin') !== 'https://' + hostFor[job.platform]) throw Error('页面已离开预期创作者后台');
       if (method === 'DOM.setFileInputFiles') await job.beforeFile(params.files, evaluate);
+      // 在发出物理鼠标按键之前，按现场命中元素再检查一次。
+      if (method === 'Input.dispatchMouseEvent' && ['mousePressed','mouseReleased'].includes(params.type)) {
+        const point = [params.x,params.y].map(Number);
+        if (!point.every(Number.isFinite)) throw Error('鼠标坐标无效');
+        const safe = await evaluate(`(()=>{const e=document.elementFromPoint(${point.join(',')});if(!e)return false;
+          const action=e.closest('button,a,[role=button],input[type=submit]') || e;
+          return ![e,action].some(n=>[n.innerText,n.value,n.title,n.getAttribute('aria-label')].some(v=>
+            /^(发布|立即发布|定时发布|确认发布|发布作品)$/.test(String(v||'').replace(/\\s/g,''))))})()`);
+        if (!safe) throw Error('已阻止向发布按钮发送鼠标按键');
+      }
       await evaluate('(' + blockPublishEvents + ')()');
       try {
         const result = await raw(method, params, sid);

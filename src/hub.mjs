@@ -94,7 +94,7 @@ async function runBatch(ep, pj, batch) {
     const state = mapState(s.status), tail = (s.logs || []).filter(l => l.kind === 'err').slice(-1)[0];
     const detail = state === 'running' ? strip(s.status) : (state === 'filled' ? '' : (tail ? tail.msg : s.status));
     last[s.id] = { state, tabId: s.tabId, logs: s.logs || [] };
-    if (setTask(ep.id, s.id, state, detail, { tabId: s.tabId })) {
+    if (setTask(ep.id, s.id, protectedPlatform(s.id) ? 'running' : state, detail, { tabId: s.tabId })) {
       log(ep.id, s.id, 'state', `${s.status} ${detail}`);
       if (state === 'failed' || state === 'not_logged_in') notify(`❌ ${ep.name}\n${NAMES[s.id]}：${STATE_CN[state]}，${detail}${helpTip()}`);
     }
@@ -180,6 +180,7 @@ async function lookupExisting(ep, id, fn, { verb = '没有上传', fail } = {}) 
 async function submitOne() {
   const ep = getEpisode(args[1]), id = args[2];
   if (!ep) throw refuse('没有这一期，先 hub status 看 id');
+  if (config.accountId) throw refuse('阿罗实例只支持人工发布');
   if (!SUBMIT_PAGES[id]) throw refuse(`hub submit 只支持 ${Object.keys(SUBMIT_PAGES).join(' / ')}；国内平台由你自己点发布`);
   const pj = loadProject(ep.dir), p = pj.platforms[id];
   if (!p || p.skip) throw refuse(`publish.json 里没有 ${id}，或已设 skip`);
@@ -315,6 +316,7 @@ async function run() {
   if (retry.length) await notify(`⚠️ ${ep.name}\n${retry.map(i => NAMES[i]).join('、')} 20 分钟内还没登录，没补跑；登录后运行 hub run <目录> --only ${retry.join(',')}`);
   await notify(`📋 ${ep.name} 本轮结束\n${table(ep.id)}`);
   await board({ site: false });
+  if (todo.some(id => protectedPlatform(id) && getTask(ep.id,id)?.state === 'failed')) throw Error('草稿流程失败，请查看工程内截图及任务状态');
   } finally { held.release(); }
 }
 
