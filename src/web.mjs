@@ -418,7 +418,7 @@ export function startWeb() {
     for (const s of others) s.close(() => { if (--pending === 0) finish(); });
     return srv;
   };
-  initLogin(ROOT);
+  initLogin(process.env.MAITIAN_HOME || ROOT);
   const plan = webListenPlan(W);
   srv.listen(W.port, plan.host, () => {
     const port = srv.address().port;

@@ -12,3 +12,10 @@ demo/
 src/*.local.mjs
 
 .superpowers/
+
+发布档案/
+projects/
+*.log
+*.db
+*.db-wal
+*.db-shm

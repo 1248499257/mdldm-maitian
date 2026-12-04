@@ -1,3 +1,5 @@
+本分支为阿罗的 AI 实验室维护。首次安装、插件升级与账号配置见 [使用说明](docs/HAROLD.md)。下方保留上游项目介绍。
+
 <p align="center"><img src="docs/readme/banner.png" alt="麦田 · 给多平台博主的开源工作台" /></p>
 
 <p align="center">

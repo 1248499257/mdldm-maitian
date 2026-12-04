@@ -102,12 +102,13 @@ async function runBatch(ep, pj, batch) {
   for (const id of batch) {
     const run = () => drv.runBatch(projectOf(ep, pj), [id], onState, () => notify('浏览器没有响应'));
     if (!protectedPlatform(id)) { await run(); continue; }
-    const job = uploadJob(ep, pj, id);
     try {
+      const job = uploadJob(ep, pj, id);
       await withWorkflow(job, run);
       const result = last[id];
       if (result?.state !== 'filled') throw Error(result?.logs?.at(-1)?.msg || '插件未确认填写完成');
       const proof = stage => evidence(ep, id, result.tabId, stage);
+      if (id === 'douyin' && (await douyinTopics(result.tabId)).length !== (pj.platforms[id].topics || []).length) throw Error('抖音话题回读数量不符');
       const state = await withWorkflow(job, () => finishPage(drv, result.tabId, id, pj.platforms[id].title, config.finish?.[id] ?? 'page', proof));
       setTask(ep.id, id, state, state === 'drafted' ? 'AI 标识及草稿箱标题已核实' : 'AI 标识已核实，等待人工操作');
     } catch (err) {
