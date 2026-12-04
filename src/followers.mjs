@@ -1,4 +1,4 @@
-// 粉丝采集：只读自己账号的粉丝数，每天一次。平台后台自带趋势的（B站 90 天、小红书 30 天、视频号 7 天、知识站 30 天）顺手补历史。
+// 粉丝采集：只读自己账号的粉丝数，每天一次。平台后台自带趋势的（B站 90 天、小红书 30 天、视频号 7 天、知乎 7 天、知识站 30 天）顺手补历史。
 import { evaluate, withTab, sleep } from './driver.mjs';
 import { num, TH_FOLLOWERS } from './metrics.mjs';
 import { db } from './db.mjs';
@@ -29,6 +29,60 @@ export function readKuaishouFans(document) {
   return fansNum;
 }
 
+// 关注者分析页「数据总览」。2026-12-03 在 /creator/followers 上看到：
+// 同一张卡片的两个兄弟节点，一个 props.title 是「关注者总数」，另一个 props.num 是总数。
+// 「昨日关注者变化」「活跃关注者」也是 title + num，不是总数。作品页的「关注者转化」不是这里的数。
+// 趋势在 .AnalyticsChart 的 props.data：date + totalFollow 是每天的总数，postFollow / cancelFollow 是增减。
+// activeFollow、preFollow 不是总数。没有这张表就 history 为空。
+export function readZhihuFollowers(document) {
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+  let total = null;
+  const seen = new Set();
+  for (const el of document.querySelectorAll('*')) {
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+    let fiber = key ? el[key] : null;
+    for (let i = 0; i < 16 && fiber && total == null; i++, fiber = fiber.return) {
+      const parent = fiber.return;
+      if (!parent || seen.has(parent)) continue;
+      seen.add(parent);
+      let sib = parent.child;
+      let titled = false;
+      let num = null;
+      for (let g = 0; g < 8 && sib; g++, sib = sib.sibling) {
+        const pr = sib.memoizedProps;
+        if (!pr || typeof pr !== 'object') continue;
+        if (pr.title === '关注者总数') titled = true;
+        if (num == null) {
+          const n = count(pr.num);
+          if (n != null) num = n;
+        }
+      }
+      if (titled && num != null) total = num;
+    }
+    if (total != null) break;
+  }
+  if (total == null) return null;
+  const history = [];
+  const days = new Set();
+  for (const el of document.querySelectorAll('.AnalyticsChart')) {
+    if (history.length) break;
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+    let fiber = key ? el[key] : null;
+    for (let i = 0; i < 8 && fiber && !history.length; i++, fiber = fiber.return) {
+      const data = fiber.memoizedProps && fiber.memoizedProps.data;
+      if (!Array.isArray(data)) continue;
+      for (const row of data) {
+        if (!row || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
+        const n = count(row.totalFollow);
+        if (n == null || days.has(row.date)) continue;
+        days.add(row.date);
+        history.push({ day: row.date, total: n, gain: count(row.postFollow), loss: count(row.cancelFollow) });
+      }
+    }
+  }
+  return { total, history };
+}
+
 // 每个采集器返回 { total, history: [{ day, total?, net?, gain?, loss? }] }；history 里只有 net 的，由 fill() 从今天的总数往回推
 export const followerCollectors = {
   async bilibili() {
@@ -55,6 +109,23 @@ export const followerCollectors = {
       return null;
     }, { wait: 2000 });
     return total != null && { total, history: [] };
+  },
+  async zhihu() {
+    // 总数在关注者分析的「数据总览」，不是作品分析页的「关注者转化」。
+    const read = await withTab('https://www.zhihu.com/creator/followers', async (t) => {
+      const expr = `(${readZhihuFollowers.toString()})(document)`;
+      let found = null;
+      for (let i = 0; i < 8; i++) {
+        const r = await evaluate(t, expr).catch(() => null);
+        if (r && typeof r.total === 'number') {
+          found = r;
+          if (Array.isArray(r.history) && r.history.length) return r;
+        }
+        await sleep(1500);
+      }
+      return found;
+    }, { wait: 2000 });
+    return read && read.total != null && { total: read.total, history: Array.isArray(read.history) ? read.history : [] };
   },
   async channels() {
     const text = await withTab('https://channels.weixin.qq.com/platform/statistic/follower', async (t) => { for (let i = 0; i < 8; i++) { await sleep(2000); const s = await evaluate(t, SHADOW_TEXT).catch(() => ''); if (/关注者总数 \| \d/.test(s) && /\d{4}\/\d+\/\d+ \|/.test(s)) return s; } return evaluate(t, SHADOW_TEXT); }, { wait: 9000 });
@@ -120,7 +191,7 @@ export async function collectFollowers(only, skip = []) {
   const out = {}, off = new Set([...(config.disabled || []), ...skip]);
   const optedIn = new Set((config.batches || []).flat());
   for (const [p, fn] of Object.entries(followerCollectors)) {
-    if ((p === 'kuaishou' && !optedIn.has('kuaishou')) || (p === 'zsz' && SITE?.salesOnly) || (only && !only.includes(p)) || off.has(p)) continue;
+    if ((p === 'kuaishou' && !optedIn.has('kuaishou')) || (p === 'zhihu' && !optedIn.has('zhihu')) || (p === 'zsz' && SITE?.salesOnly) || (only && !only.includes(p)) || off.has(p)) continue;
     try { const r = await fn(); if (!r) { out[p] = '没读到'; continue; } const n = saveFollowers(p, r); out[p] = { total: r.total, backfilled: n }; }
     catch (e) { out[p] = '出错：' + e.message.slice(0, 80); }
   }

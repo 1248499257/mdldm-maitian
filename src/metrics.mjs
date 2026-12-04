@@ -67,6 +67,56 @@ export const kuaishouShareJs = `(async () => {
   for (let i = 0; i < 20; i++) { const tab = [...document.querySelectorAll('.tab')].find((n) => ((n.textContent || '').trim()) === '互动效果'); if (tab) tab.click(); const n = count(); if (n != null) return n; await new Promise((r) => setTimeout(r, 300)); }
   return null; })()`;
 
+// 作品分析页「数据总览」。2026-12-03 在 analytics/work/pin 上看到：.StatisticCard 沿
+// __reactFiber 向上，props.title 是标签，props.number 是总量，props.subNumber 是今日。
+// 喜欢总量、分享总量不是赞同和转发。关注者转化不是这期作品的播放和互动。
+export function zhihuPinId(url) {
+  return (String(url || '').match(/\/pin\/(\d+)/) || [])[1] || '';
+}
+export function readZhihuStatisticCards(document) {
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+  return [...document.querySelectorAll('.StatisticCard')].map((el) => {
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+    let fiber = key ? el[key] : null;
+    let props = null;
+    for (let i = 0; i < 12 && fiber; i++, fiber = fiber.return) {
+      const pr = fiber.memoizedProps;
+      if (pr && typeof pr.title === 'string' && 'number' in pr) {
+        props = pr;
+        break;
+      }
+    }
+    const title = props ? props.title : '';
+    return { title, number: props ? count(props.number) : null };
+  });
+}
+const ZHIHU_FIELDS = {
+  播放总量: 'views',
+  赞同总数: 'likes',
+  评论总量: 'comments',
+  收藏总量: 'favorites',
+  转发总数: 'shares',
+};
+const ZHIHU_EXTRA = { 喜欢总量: '喜欢总量', 分享总量: '分享总量' };
+export function zhihuMetricsFromCards(cards) {
+  if (!Array.isArray(cards)) return null;
+  const by = new Map();
+  for (const card of cards) {
+    if (!card || typeof card.title !== 'string' || !card.title || by.has(card.title)) continue;
+    by.set(card.title, card.number ?? null);
+  }
+  const known = [...Object.keys(ZHIHU_FIELDS), ...Object.keys(ZHIHU_EXTRA)];
+  if (!known.some((label) => by.has(label))) return null;
+  const out = { views: null, likes: null, comments: null, favorites: null, shares: null };
+  for (const [label, key] of Object.entries(ZHIHU_FIELDS)) out[key] = by.has(label) ? by.get(label) : null;
+  const extra = {};
+  for (const [label, key] of Object.entries(ZHIHU_EXTRA)) {
+    if (by.has(label)) extra[key] = by.get(label);
+  }
+  if (Object.keys(extra).length) out.extra = extra;
+  return out;
+}
+
 export const collectors = {
   async bilibili({ url, p }) {
     const bvid = idOf(url, /video\/(BV\w+)/);
@@ -104,6 +154,22 @@ export const collectors = {
       shares = await withTab(`https://cp.kuaishou.com/statistics/article/detail/${encodeURIComponent(id)}`, (t) => evaluate(t, kuaishouShareJs), { wait: 2000 });
     } catch { shares = null; }
     return { ...base, shares: kuaishouCount(shares) };
+  },
+  async zhihu({ url }) {
+    const id = zhihuPinId(url);
+    if (!id) return null;
+    const expr = `(${readZhihuStatisticCards.toString()})(document)`;
+    const page = `https://www.zhihu.com/creator/analytics/work/pin/${id}`;
+    const cards = await withTab(page, async (t) => {
+      let found = null;
+      for (let i = 0; i < 8; i++) {
+        found = await evaluate(t, expr);
+        if (found && found.some((c) => c && c.title === '播放总量')) return found;
+        await sleep(1000);
+      }
+      return found;
+    }, { wait: 2000 });
+    return zhihuMetricsFromCards(cards);
   },
   async channels({ p }) {
     // publish.json 里视频号写的是 desc（不是 body），取不到 body 时按 desc / 短标题退回，否则会抛 TypeError 一直读不到数
