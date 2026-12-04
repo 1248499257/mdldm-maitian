@@ -13,7 +13,7 @@ export MAITIAN_HOME="$HOME/maitian-accounts/harold"
 node src/hub.mjs login --only xhs,douyin
 ```
 
-在专用 Chrome 分别登录，然后从两个创作者后台核实当前账号名所在的唯一可见元素。将实际页面的 CSS 选择器分别写入实例的 `config.json` 中的 `accountSelectors.xhs` 和 `accountSelectors.douyin`。账号名与 `accountNames` 精确匹配后才能上传。首次验收需要实页确认这两个选择器。端口被其他 Chrome 占用、账号同名无法可靠区分或控件位置不确定时停下核对。
+在专用 Chrome 分别登录，然后从两个创作者后台核实当前账号名所在的唯一可见元素。将实际页面的 CSS 选择器分别写入实例的 `config.json` 中的 `accountSelectors.xhs` 和 `accountSelectors.douyin`。账号名与 `accountNames` 精确匹配后才能上传。本机首号已核实。小红书取上传页的用户栏，抖音上传页不显示昵称，程序在同一专用 Chrome 的创作者首页读取昵称。端口被其他 Chrome 占用、账号同名无法可靠区分或控件位置不确定时停下核对。
 
 `node src/hub.mjs web` 启动本地看板，地址为 `http://127.0.0.1:8787`。口令保存在实例配置。飞书、隧道、NAS 和课程站默认关闭。实例目录内有独立的配置、数据、Chrome 登录目录、发布工程目录和可选 launchd 描述文件。需要自启时可用 `launchctl bootstrap "gui/$(id -u)" "$MAITIAN_HOME/com.maitian.harold.daemon.plist"` 加载。本机尚未启用自启。
 
