@@ -15,3 +15,9 @@ for (const id of Object.keys(hostFor)) test(id+' 禁止发布，允许存草稿'
   window.__maitianRestore();
   assert.equal(handlers.size,0);
 });
+import {materialErrors} from '../src/material-rules.mjs';
+test('每个平台单独检查标题及话题数量',()=>{
+  const entry = {title:'实验记录',topics:Array(5).fill('话题')};
+  assert.deepEqual(materialErrors({platforms:{xhs:entry,douyin:entry}}),[]);
+  assert.equal(materialErrors({platforms:{xhs:{title:'GPT上新',topics:[]}}}).length,2);
+});

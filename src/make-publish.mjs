@@ -19,6 +19,7 @@ import { join, relative, basename, dirname, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { pathToFileURL } from 'node:url';
+import {materialErrors} from './material-rules.mjs';
 import { pluginDir } from './plugin.mjs';
 // 字段规则来自麦田发布助手（默认是商店版，跟着插件自动更新）
 const { validate } = await import(pathToFileURL(join(pluginDir(), 'lib', 'bundle.js')).href);
@@ -133,6 +134,7 @@ if (existsSync(target)) {
 writeFileSync(target, JSON.stringify(out, null, 2) + '\n');
 
 const { errors, warnings } = validate(out, new Set(files));
+  errors.push(...materialErrors(out));
 // Instagram 网页上传单个文件最大 1GB（PolarisCreationConstants.MAX_FILE_SIZE）：成片太大要先转一版
 if (out.platforms.instagram && !out.platforms.instagram.video && video && statSync(join(dir, video)).size > 1e9) {
   warnings.push(`Instagram：成片 ${(statSync(join(dir, video)).size / 1e9).toFixed(2)}GB，超过网页上传 1GB 上限，先转一版放进工程目录（ffmpeg -i 成片.mp4 -r 30 -c:v h264_videotoolbox -b:v 5000k -c:a aac -b:a 128k -movflags +faststart 成片-ig.mp4），重新生成时会自动给 Instagram 用`);

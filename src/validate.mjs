@@ -1,6 +1,7 @@
 // 校验一期的 publish.json：文件齐全、各平台字段和字数、成片是 faststart。
 // 字段规则来自麦田发布助手的 lib/bundle.js，跟着插件一起更新。
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+import {materialErrors} from './material-rules.mjs';
 import { pluginDir } from './plugin.mjs';
 
 export async function validateProject(dir) {
@@ -10,6 +11,7 @@ export async function validateProject(dir) {
   const walk = (d) => fs.readdirSync(d).forEach(n => { const p = path.join(d, n); fs.statSync(p).isDirectory() ? walk(p) : files.add(path.relative(dir, p).split(path.sep).join('/')); });
   walk(dir);
   const { errors, warnings } = validate(b, files);
+  errors.push(...materialErrors(b));
   // moov 必须在文件头，否则小红书报「无视频流信息」、抖音不出表单
   if (b.video && files.has(b.video)) {
     try {
