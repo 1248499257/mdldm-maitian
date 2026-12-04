@@ -21,3 +21,20 @@ test('每个平台单独检查标题及话题数量',()=>{
   assert.deepEqual(materialErrors({platforms:{xhs:entry,douyin:entry}}),[]);
   assert.equal(materialErrors({platforms:{xhs:{title:'GPT上新',topics:[]}}}).length,2);
 });
+import {finishPage} from '../src/draft.mjs';
+for (const platform of Object.keys(hostFor)) test(platform+' AI选中并核实草稿箱后才返回 drafted', async () => {
+  const events = [];
+  let selected = false, saved = false;
+  const driver = {
+    evaluate:async (_,q)=>q==='location.origin'?'https://'+hostFor[platform]:q.includes('const rows=')?saved:q.startsWith('!!')?true:selected,
+    click:async (_,q)=>{events.push(q); if(q.includes('存草稿'))saved=true;else selected=true;return true;},
+    sleep:async()=>{}
+  };
+  const proofs=[];
+  assert.equal(await finishPage(driver,1,platform,'标题','draft',async s=>proofs.push(s)), 'drafted');
+  assert.deepEqual(proofs,['AI','暂存后','草稿箱']);
+  assert.equal(events.length,2);
+  driver.click=async()=>false;
+  selected=false;
+  await assert.rejects(finishPage(driver,1,platform,'标题','draft',async()=>{}), /控件/);
+});

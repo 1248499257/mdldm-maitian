@@ -1,3 +1,4 @@
+import {fixtureHome} from './pinned-fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ function fixture(t, provider = 'xiaoe') {
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   fs.mkdirSync(path.join(dir, 'lib')); fs.writeFileSync(path.join(dir, 'lib/publish.js'), '');
   fs.writeFileSync(path.join(dir, 'lib/bundle.js'),     'export const validate = () => ({ errors: ["TEST_VALIDATION_REJECTED"], warnings: [] }), PLATFORMS = {}, len = s => s.length;');
+fixtureHome(dir, dir);
   const calls = path.join(dir, 'calls.jsonl');
   const cfg = { site: { provider, name: '小鹅通', shopName: '示例店铺', base: 'https://admin.xiaoe-tech.com', adminPath: '/htht' },
     rootPath: dir, pluginDir: dir, chromeProfile: path.join(dir, 'chrome-profile'), batches: [['zsz']], auto: ['zsz'], manual: [], keepAlive: [] };
@@ -42,7 +44,7 @@ function fixture(t, provider = 'xiaoe') {
     export async function runBatch(project, batch) { call('runBatch', batch); return {}; }
   `);
   fs.writeFileSync(path.join(dir, 'src/board.mjs'), 'export async function boardSync() { return null; } export async function syncScheduledSales() { return null; }');
-  const env = { ...process.env, MAITIAN_CONFIG: config, MAITIAN_DB: path.join(dir, 'hub.db'), TEST_CALLS: calls, HUB_NO_WEB: '1', NODE_NO_WARNINGS: '1' };
+  const env = { ...process.env, HOME: dir, MAITIAN_CONFIG: config, MAITIAN_DB: path.join(dir, 'hub.db'), TEST_CALLS: calls, HUB_NO_WEB: '1', NODE_NO_WARNINGS: '1' };
   const run = (args) => spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8', timeout: 10000 });
   const script = (code) => run(['--input-type=module', '-e', code]);
   const init = script(`await import('./src/db.mjs');`); assert.equal(init.status, 0, init.stderr);

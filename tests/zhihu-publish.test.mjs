@@ -1,3 +1,4 @@
+import {fixtureHome} from './pinned-fixture.mjs';
 // 知乎可选接入：make-publish 抽出标题、正文、话题，封面按 16:9、4:3、3:4。
 // 字数和话题上限走发布助手的校验（标题 ≤50、正文 ≤2000、话题 ≤10）。
 import { test } from 'node:test';
@@ -44,6 +45,7 @@ export function validate(b, files = null) {
   return { errors, warnings };
 }
 `);
+fixtureHome(cfgDir, pluginDir);
 const cfgPath = path.join(cfgDir, 'config.json');
 fs.writeFileSync(cfgPath, JSON.stringify({
   name: '知乎用例',
@@ -66,7 +68,7 @@ function run(text, covers) {
   fs.mkdirSync(path.join(dir, '封面'));
   for (const name of covers) fs.writeFileSync(path.join(dir, '封面', name), '');
   const r = spawnSync(process.execPath, [path.join(ROOT, 'src/make-publish.mjs'), path.join(dir, '发布素材.md'), dir], {
-    env: { ...process.env, MAITIAN_CONFIG: cfgPath },
+    env: { ...process.env, HOME: cfgDir, MAITIAN_CONFIG: cfgPath },
     encoding: 'utf8',
   });
   const pj = JSON.parse(fs.readFileSync(path.join(dir, 'publish.json'), 'utf8'));
