@@ -40,6 +40,16 @@ const args = process.argv.slice(2), cmd = args[0];
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const ZSZ_LEAD = 30;   // 知识站建课提前量（分钟）：上传 + 转码约 10 分钟
 const strip = (s) => String(s || '').replace(/ *\d+%/, '');
+import {finishPage} from './draft.mjs';
+import {uploadJob} from './upload-job.mjs';
+import {withWorkflow} from './chrome-shim.mjs';
+const protectedPlatform = id => id === 'xhs' || id === 'douyin';
+async function evidence(ep, id, tab, stage) {
+  if (!tab) throw Error('没有可截图的标签页');
+  const dir = path.join(ep.dir, '发布档案');
+  fs.mkdirSync(dir, {recursive:true});
+  fs.writeFileSync(path.join(dir, id + '-' + Date.now() + '-' + stage + '.jpg'), await drv.screenshot(tab));
+}
 const mapState = (s) => s === '待你发布' || s === '已填写' ? 'filled' : s === '异常' || s === '上传超时' ? 'failed' : s === '未登录' ? 'not_logged_in' : s === '已停止' ? 'stopped' : s === '跳过' ? 'skipped' : 'running';
 const loadProject = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'publish.json'), 'utf8'));
 // 平台回传的发布时间：数字是毫秒/秒时间戳，字符串是「2026-11-19 09:00」或「2026年11月19日 09:00」
@@ -66,7 +76,7 @@ const projectOf = (ep, pj) => ({ dir: path.relative(config.rootPath, ep.dir), da
 export const DISABLED = { has: (id) => (config.disabled || []).includes(id) };
 const ALL_IDS = ['bilibili', 'xhs', 'douyin', 'channels', 'youtube', 'x', 'instagram', 'threads', ...(config.batches?.flat().includes('kuaishou') ? ['kuaishou'] : []), ...(config.batches?.flat().includes('zhihu') ? ['zhihu'] : []), ...(config.batches?.flat().includes('wechat') ? ['wechat'] : []), 'zsz'];
 // 每次都重算：知识站可能在系统页停用（SITE 热更新），停用的平台由 config.disabled 决定
-const canPublish = id => id !== 'zsz' || !SITE?.salesOnly;
+const canPublish = id => (!config.accountId || protectedPlatform(id)) && (id !== 'zsz' || !SITE?.salesOnly);
 const ALL = () => ALL_IDS.filter(id => (id !== 'zsz' || SITE) && !DISABLED.has(id) && canPublish(id));   // 没配自有站点就不管 zsz；停用的不管
 const LOGIN_PAGES = { wechat: 'https://mp.weixin.qq.com/', bilibili: 'https://member.bilibili.com/platform/upload/video/frame', xhs: 'https://creator.xiaohongshu.com/publish/publish?source=official&target=video', douyin: 'https://creator.douyin.com/creator-micro/content/upload', channels: 'https://channels.weixin.qq.com/platform/post/create', kuaishou: 'https://cp.kuaishou.com/article/publish/video', zhihu: 'https://www.zhihu.com/upload-video', youtube: 'https://studio.youtube.com/', x: 'https://x.com/home', instagram: 'https://www.instagram.com/', threads: 'https://www.threads.com/', get zsz() { return SITE ? SITE.admin : ''; } };
 
@@ -89,13 +99,31 @@ async function runBatch(ep, pj, batch) {
       if (state === 'failed' || state === 'not_logged_in') notify(`❌ ${ep.name}\n${NAMES[s.id]}：${STATE_CN[state]}，${detail}${helpTip()}`);
     }
   };
-  await drv.runBatch(projectOf(ep, pj), batch, onState, () => notify(`⚠️ ${ep.name}\n浏览器 2 分钟没响应，可能有弹窗卡住了，请看一眼`));
+  for (const id of batch) {
+    const run = () => drv.runBatch(projectOf(ep, pj), [id], onState, () => notify('浏览器没有响应'));
+    if (!protectedPlatform(id)) { await run(); continue; }
+    const job = uploadJob(ep, pj, id);
+    try {
+      await withWorkflow(job, run);
+      const result = last[id];
+      if (result?.state !== 'filled') throw Error(result?.logs?.at(-1)?.msg || '插件未确认填写完成');
+      const proof = stage => evidence(ep, id, result.tabId, stage);
+      const state = await withWorkflow(job, () => finishPage(drv, result.tabId, id, pj.platforms[id].title, config.finish?.[id] ?? 'page', proof));
+      setTask(ep.id, id, state, state === 'drafted' ? 'AI 标识及草稿箱标题已核实' : 'AI 标识已核实，等待人工操作');
+    } catch (err) {
+      let reason = err.message;
+      try { await evidence(ep, id, last[id]?.tabId, '失败'); } catch(e) { reason += '；留证失败：' + e.message; }
+      setTask(ep.id, id, 'failed', reason);
+      await notify('❌ ' + NAMES[id] + '：' + reason);
+    }
+    delete last[id]; // 两个平台只交给 finishPage，永不进入上游 submit 分支。
+  }
   return last;
 }
 
 // 批次跑完后：自动平台回读核对并提交，手动平台交给你自己点
 async function after(ep, pj, id, res) {
-  if (!canPublish(id)) return;
+  if (protectedPlatform(id) || !canPublish(id)) return;
   const p = pj.platforms[id];
   if (res.state !== 'filled') return;
   // 存档：提交前把填好的页面截一张图
@@ -207,6 +235,7 @@ async function run() {
 
   // 防重 1：库里已经到位的不再跑
   const locked = todo.filter(id => LOCKED.includes((getTask(ep.id, id) || {}).state));
+  if (force && locked.some(protectedPlatform)) throw Error('两平台已到位的任务禁止强制重传');
   if (locked.length && !force) { console.log(`已到位、跳过：${locked.map(i => NAMES[i]).join('、')}（确实要重跑加 --force）`); todo = todo.filter(i => !locked.includes(i)); }
   if (!todo.length) { console.log('没有要跑的平台。\n' + table(ep.id)); return; }
 
@@ -628,9 +657,8 @@ try {
     const loginIds = SITE?.salesOnly && !DISABLED.has('zsz') ? [...ALL(), 'zsz'] : ALL();
     const ids = only ? loginIds.filter(id => only.includes(id)) : loginIds;
     if (!ids.length) throw new Error('没有可打开的平台（都被停用了？）');
-    const p = pluginInfo(), needStore = ids.some(canPublish) && p.source !== 'local' && !p.dir;
-    await drv.openForLogin([...(needStore ? [STORE_URL] : []), ...ids.map(i => LOGIN_PAGES[i])]);
-    if (needStore) console.log(`第一步：在专用 Chrome 里的应用商店页面点「添加至 Chrome」，装上麦田发布助手（之后 Chrome 会自动更新它）`);
+    if (!pluginInfo().dir) throw Error('需先固定插件版本');
+    await drv.openForLogin(ids.map(i => LOGIN_PAGES[i]));
     console.log(`专用 Chrome 已打开 ${ids.length} 个平台页面，登录完运行 hub doctor 检查`);
   }
   else if (cmd === 'metrics-accounts') { SKIP_METRICS = (opt('--skip') || '').split(','); await accountMetricsReport(); }
