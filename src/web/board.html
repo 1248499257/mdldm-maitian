@@ -34,7 +34,7 @@ const safeUrl = (u) => /^https?:\/\//.test(u || '') ? esc(u) : '';
 const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const daysBack = (n) => Array.from({ length: n }, (_, i) => dayStr(new Date(Date.now() - (n - 1 - i) * 864e5)));
 if (new URLSearchParams(location.search).get('kiosk')) document.body.classList.add('kiosk');
-let O = null, F = {};
+let O = null, F = {}, accountTraffic = null;
 const sum = (arr, k) => arr.reduce((s, r) => s + (r[k] || 0), 0);
 const salesMoney = n => n == null ? '–' : '¥' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const salesTotal = (rows, key) => rows.length && rows.every(r => r[key] != null && Number.isFinite(r[key])) ? rows.reduce((n, r) => n + Math.round(r[key] * 100), 0) / 100 : null;
@@ -353,6 +353,25 @@ function loginLight(h) {
   if (none) return ['warn', '平台登录 还没检'];
   return ['ok', '平台登录 正常'];
 }
+function accountSummary(data) {
+  if (!data?.statuses?.some(s => s.syncedAt)) return '';
+  const { statuses, videos, accounts } = data;
+  const total = key => statuses.every(s => s.syncedAt) && videos.every(v => v[key] != null) ? sum(videos, key) : null;
+  const times = statuses.map(s => {
+    const name = accounts.find(a => a.id === s.id)?.name || s.id;
+    const time = s.syncedAt && new Date(s.syncedAt).toLocaleString('zh-CN', {
+      timeZone:'Asia/Taipei', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false
+    });
+    return esc(name) + ' ' + (time || '未采集') + (s.error ? '（上次尝试失败）' : '');
+  });
+  return `<div class="ph"><h3>账号作品</h3><a href="/p#/traffic">流量详情 ›</a></div>
+    <div class="pb"><div class="nums">
+    <div><small>作品</small><div class="val">${fmt(videos.length)}</div></div>
+    <div><small>累计播放</small><div class="val">${fmt(total('views'))}</div></div>
+    <div><small>累计点赞</small><div class="val">${fmt(total('likes'))}</div></div>
+    </div></div><div class="cap">上次采集 · ${times.join('　')}</div>`;
+}
+
 function render() {
   const eps = O.episodes, days = O.site.days, h = O.health, now = Date.now();
   // 停用的平台、未启用的可选平台（快手/知乎/公众号）、未启用的知识站都不在大屏显示
@@ -383,6 +402,7 @@ function render() {
   const l7 = days.slice(-7);
   let hero = '<div class="empty">还没有登记的期数</div>';
   if (cur) hero = heroHTML(cur, prevOf(cur));
+  const traffic = accountSummary(accountTraffic);
   const card = (p) => {
     const tot = latest(p), a = gainN(p, 1), b = gainN(p, 7), tc = task(cur, p), mc = M(cur, p), mr = M(prev || ref, p), on = tc && tc.state === 'published';
     const sp = sparkLine(p);
@@ -400,9 +420,9 @@ function render() {
     <div class="clock" id="clock"></div></div>
 
   <div class="r1">
-    <div class="panel hero" id="hero">${hero}</div>
+    ${!cur && traffic ? '<section class="panel">'+traffic+'</section>' : '<div class="panel hero" id="hero">'+hero+'</div>'}
     <div class="panel fans"><div class="ph"><h3>粉丝</h3><span class="note">${FANP.length} 个平台合计，不含知识站</span></div>
-      <div class="headline"><div class="val xl">${fmt(fansTotal)}</div><div class="g">${gp('今日', g1.length ? g1.reduce((a, b) => a + b, 0) : null)}${gp('近 7 天', g7.length ? g7.reduce((a, b) => a + b, 0) : null)}${gp('近 30 天', g30.length ? g30.reduce((a, b) => a + b, 0) : null)}</div></div>
+      <div class="headline"><div class="val xl">${fmt(fanRows.some(x => x.raw != null) ? fansTotal : null)}</div><div class="g">${gp('今日', g1.length ? g1.reduce((a, b) => a + b, 0) : null)}${gp('近 7 天', g7.length ? g7.reduce((a, b) => a + b, 0) : null)}${gp('近 30 天', g30.length ? g30.reduce((a, b) => a + b, 0) : null)}</div></div>
       <div class="fans-comp"><div class="comp-bar">${compSegs || '<i></i>'}</div><div class="comp-legend">${compLegend}</div></div>
       <div class="ph" style="margin:8px 0 2px;flex-wrap:wrap;row-gap:2px"><h3 style="font-size:12px;color:var(--t2);font-weight:500;white-space:nowrap;flex:1 1 100%">粉丝走势 · 近 30 天（各平台堆叠）</h3><span class="note" style="flex:1 1 100%;text-align:left;font-size:9.5px;white-space:nowrap;overflow:hidden">${FANP.filter(p => gainN(p, 2) != null).map(p => `<i class="sw" style="width:7px;height:7px;margin:0 4px 0 8px;background:var(--p-${p})"></i>${PN[p]}`).join('')}</span></div>
       <div class="pb chart" id="c-fans"></div>
@@ -412,6 +432,7 @@ function render() {
 
   <div class="cards" style="--n:${PL.length}">${PL.map(card).join('')}</div>
 
+  ${cur && traffic ? '<section class="panel">'+traffic+'</section>' : ''}
   ${O.siteOn && O.siteSalesOnly ? salesDashboard() : ''}
   ${O.siteOn && !O.siteSalesOnly ? `  <a class="panel strip" href="/p#/convert"><h3>${esc(PN.zsz)} · 近 7 天</h3><span>新注册<b>${fmt(sum(l7, 'reg'))}</b></span><span>新会员<b>${fmt(sum(l7, 'vip'))}</b></span><span>订单<b>${fmt(sum(l7, 'orders'))}</b></span><span>收入<b>¥${fmt(sum(l7, 'revenue'))}</b></span>
     <span class="feedline">${f0 ? `最近动态：${pad(new Date(f0.ts).getHours())}:${pad(new Date(f0.ts).getMinutes())} ${f0.nick ? '「' + esc(f0.nick) + '」' : ''}${esc(f0.platform)} ${esc(f0.action)}${f0.result ? ' · ' + esc(f0.result) : ''}` : ''}</span><span class="go">转化详情 ›</span></a>` : ''}`;
@@ -436,7 +457,12 @@ function tick() {
   }
 }
 async function load() {
-  try { const r = await fetch('/api/overview'); if (!r.ok) throw new Error(r.status); O = await r.json(); render(); }
+  try { const r = await fetch('/api/overview'); if (!r.ok) throw new Error(r.status); O = await r.json();
+    try {
+      const response = await fetch('/api/account-traffic');
+      if (response.ok) accountTraffic = await response.json();
+    } catch (error) { console.error(error); }
+    render(); }
   catch (e) { if (!O) $('#screen').innerHTML = `<div class="empty">连不上麦田服务（${esc(e.message)}）</div>`; else console.error(e); }
 }
 const tip = $('#tip');
