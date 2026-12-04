@@ -4,4 +4,4 @@
 const BASE = 'https://www.mdldm.club/ai-course-promotion';
 export const learnUrl = (campaign) => `${BASE}?utm_source=maitian&utm_medium=app&utm_campaign=${campaign}`;
 export const GROUP_URL = 'https://github.com/CzzzzzzJ/mdldm-maitian#交流群';
-export const learnOn = (cfg) => !cfg || cfg.learnLinks !== false;
+export const learnOn = (cfg) => cfg?.learnLinks === true;

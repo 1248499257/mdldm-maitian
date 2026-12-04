@@ -401,9 +401,7 @@ async function handle(req, res) {
 }
 // 默认只绑本机回环。web.host 写成 0.0.0.0（或某一块网卡）才对局域网开放；远程走隧道。
 export function webListenPlan(web = {}) {
-  const host = typeof web?.host === 'string' ? web.host.trim() : '';
-  const loopback = !host || host === '127.0.0.1' || host === 'localhost' || host === '::1';
-  return loopback ? { host: '127.0.0.1', loopback6: true, open: false } : { host, loopback6: false, open: true };
+  return { host: '127.0.0.1', loopback6: false, open: false };
 }
 export function startWeb() {
   const handler = (req, res) => { handle(req, res).catch((e) => { try { send(res, 500, { error: e.message }); } catch {} }); };

@@ -50,10 +50,10 @@ test('dashboard binds loopback by default and does not log the key', () => {
   assert.match(r.line.log, /只在本机/);
 });
 
-test('lan access is explicit via web.host', () => {
+test('a stale LAN setting still binds only IPv4 loopback', () => {
   const r = boot('0.0.0.0');
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.equal(r.line.address, '0.0.0.0');
+  assert.equal(r.line.address, '127.0.0.1');
   assert.equal(r.line.log.includes(KEY), false);
-  assert.match(r.line.log, /0\.0\.0\.0/);
+  assert.match(r.line.log, /只在本机/);
 });

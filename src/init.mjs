@@ -4,7 +4,7 @@ import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'
 import { execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { learnUrl, GROUP_URL } from './learn.mjs';
+import { GROUP_URL } from './learn.mjs';
 const STORE_URL = 'https://chromewebstore.google.com/detail/eaaipbilkhibicihiollecmbpneikpnj';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,8 +83,8 @@ console.log('\n二、几个问题（不知道的直接回车，之后可以改 c
 const ex = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
 const cfg = { ...ex };
 // 麦田发布助手默认用 Chrome 应用商店版：装进麦田的专用 Chrome，Chrome 自动更新，最后一步「打开专用 Chrome 去登录」时会一起打开商店页
-cfg.plugin = 'store'; delete cfg.pluginDir;
-tip(`1. 麦田发布助手（Chrome 插件）从应用商店装：${STORE_URL}（最后一步会在麦田的专用 Chrome 里打开，点「添加至 Chrome」）`);
+cfg.plugin = 'local';
+tip('插件升级：python3 scripts/pin-plugin.py');
 cfg.rootPath = home(await ask('2. 发布工程放在哪个文件夹？（每期一个子目录，里面有成片、封面、publish.json；NAS 或本地都行）', path.join(os.homedir(), 'Movies/发布工程')));
 fs.mkdirSync(cfg.rootPath, { recursive: true });
 const nas = await ask('3. 如果发布工程在 NAS 上，填 SMB 地址，掉线时自动重挂（比如 smb://用户名@192.168.1.10/共享名；不用就回车）');
@@ -100,18 +100,18 @@ if (await yes('7. 有自己的网站（课程站/会员站）要看转化吗？'
   tip('接口返回格式见 src/site.mjs 顶部注释；站点要记下访客第一次带来的 utm_campaign 才能按期看转化');
 } else delete cfg.site;
 delete cfg.board; delete cfg.extensionId;
-cfg.chromeProfile = path.join(ROOT, 'chrome-profile');
+
 
 if (fs.existsSync(CFG)) fs.copyFileSync(CFG, CFG + '.bak');
 fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2) + '\n');
-ok(`已写入 config.json（网页口令：${cfg.web.key}；只在这次向导里显示，之后看 config.json 的 web.key）`);
+ok('已写入本地配置');
 
 console.log('\n三、收尾');
 if (process.platform === 'darwin' && await yes('装成开机自启的守护进程？（推荐，之后自动采数据、发通知）')) {
   spawnSync(path.join(ROOT, 'scripts/install-launchd.sh'), cf && await yes('顺带装远程访问隧道（cloudflared）？', false) ? ['--tunnel'] : [], { stdio: 'inherit' });
 }
 const enableWindowsAutostart = await askWindowsAutostart();
-if (chrome && await yes('现在打开专用 Chrome：先从应用商店添加麦田发布助手，再登录各平台？（每个平台扫码或登录一次）')) {
+if (chrome && await yes('现在打开专用 Chrome 登录两个平台？（每个平台扫码或登录一次）')) {
   spawnSync(process.execPath, [path.join(ROOT, 'src/hub.mjs'), 'login'], { stdio: 'inherit' });
 }
 const windowsStart = enableWindowsAutostart && installWindowsAutostart()
@@ -121,15 +121,8 @@ const boardUrl = `http://127.0.0.1:${cfg.web.port}/?key=${cfg.web.key}`;
 if (openBoard(boardUrl)) console.log('\n已用默认浏览器打开大屏。');
 console.log(`
 完成。接下来：
-  · 打开 ${boardUrl}
-    口令只出现在本机这次向导里。守护进程日志、隧道文件和飞书通知都不带口令。网页默认只监听本机；要给局域网用，把 web.host 改成 0.0.0.0。远程请走隧道，并打开 Cloudflare Access 或飞书验证码。
-  · 登录完各平台后跑一次体检，只查登录了的平台更快：node src/hub.mjs doctor --only bilibili,xhs${WIN ? `\n  · Windows：${windowsStart}，双击 2-login.bat 可重新打开专用 Chrome 登录` : ''}
-  · 只看数据（L1）：已经发过的期用 node src/hub.mjs adopt <工程目录> 登记
-  · 分发（L2）：按 skills/maitian-publish 准备发布工程，node src/hub.mjs plan <工程目录>，到点前 node src/hub.mjs run <工程目录>
-  · 想先看看效果：node src/demo.mjs（假数据，不碰你的配置）
-
-卡住了：
-  · 交流群和各平台踩坑：${GROUP_URL}
-  · 作者的完整安装和使用视频（知识站，免费注册）：${learnUrl('maitian-install')}
+  · 查看本地配置中的 web.key 登录看板。
+  · 两平台登录后运行 node src/hub.mjs doctor --only xhs,douyin。
+  · 实例安装和草稿流程见 docs/HAROLD.md。
 `);
 rl.close();
